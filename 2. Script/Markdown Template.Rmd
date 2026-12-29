@@ -1,0 +1,698 @@
+---
+title: "Styled and Structured Markdown Template"
+author: "Josephine McKelvy, PhD"
+date: "2026-03-10"
+output: 
+  html_document:
+    toc: true
+    toc_float: true
+    theme: cosmo
+---
+# Overview
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. (There's a new-file icon on the top left of RStudio to create these files.) For more details on using R Markdown see <http://rmarkdown.rstudio.com>. When you click the **Knit** button, a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+```{r options}
+# Customize or set global options across code chunks.
+knitr::opts_chunk$set(
+  echo = TRUE, #show the code
+  message = FALSE #hide the long startup text
+  )
+```
+These global options can be overridden in particular chunks (i.e., between the ```).
+
+**Naming** code chunks (like "options" in the chunk header,```{r}) helps organize the Markdown document. 
+
+The chunk **option(s)** (following the chunk name in the chunk header) will run the code chunk but hide certain details: 
+- *include=FALSE* runs the code without rendering the code or its output for setup that readers don't need to see.
+- *echo=FALSE* shows the output but not the code for reporting only.
+- *results='hide'* prints the code but not the output to show the steps but hide background calculations.
+- *message=FALSE* suppresses long startup messages when loading libraries.
+- *warning=FALSE* suppresses expected but unimportant warnings for a cleaner report.  
+
+### Formatting
+- ~~Crossed out~~ (between a pair of two tildes)
+- *Italics* (between a pair of one asterisk)
+- **Bold** (between a pair of two asterisks)
+- ***Italics and Bold*** (between a pair of three asterisks)
+```{r formatting}
+# ~~Crossed out~~
+# *Italics*
+# **Bold**
+# ***Italic and Bold***
+```
+### Hot keys:  
+- **OPT/ALT + MINUS** for <- (i.e., an assignment operator that puts a value to an object)  
+- **cursor up/down + ENTER** to autocomplete code (e.g., variable names)
+- **CMD/CTRL + ENTER** to run line(s) of code
+
+- **vector**: an array of multiple data values of the same type (like a list)
+- **data frame**: an array of columns (variables) and rows (cases) with data
+- |> (piping instead of nesting steps/results into the next function in a multi-step workflow)
+- %in% (membership operator: T/F check if value on the left is any of the values on the right)
+- dollar sign: column/variable from a data frame (i.e., dataframe$column)
+- !: not (e.g., if "is.na(variable)" means "variable is missing", "!is.na(variable)" means "variable is not missing")
+- &: and
+- |: or
+
+**Purpose:** This RStudio project file processes data, runs descriptive statistics and analysis, and visualizes data for the pilot of a survey-based experiment to test the impact of perceived need on voluntary benefits election. All analyses were conducted in R (`r getRversion()`).
+
+# Set up the project.
+### (install and) Load libraries without startup text or expected warnings.
+*renv is an R package manager that creates isolated, portable environments for each project, using a private package library instead of the global library on a device:*
+
+- 1. (once per computer) install renv package 
+- 2. (once per project) initiate renv to set up project library, .Rprofile, and lockfile 
+- 3. install necessary packages to run script 
+-    run script 
+-    record the project’s package setup: (this will update renv.lock with necessary package versions)
+```{r libraries, message=FALSE, warning=FALSE}
+# install.packages("renv") #1. once per computer
+# renv::init() #2. once per project
+
+# If cloning project to another device:
+#renv::restore()
+
+# Optional: Check if lockfile and project library match.
+#renv::status() 
+
+# 3. Install missing packages:
+# Create an object (called packages) that lists the libraries, to be piped into subsequent code in this chunk.
+packages <- c("dplyr",     # |>, mutate(), select(), all_of(), bind_rows(), row_number()
+              "ggplot2",
+              "knitr",
+              "lubridate",
+              "readr",     #read_csv
+              "showtext",
+              "stargazer", 
+              "tidyverse")
+
+# Install packages that are not already installed.
+installed_packages <- packages %in% rownames(installed.packages()) #create a list (called installed_packages) of packages already in installed.packages
+if (any(installed_packages == FALSE)) { #if any packages above are not in this list...
+  install.packages(packages[!installed_packages]) #install the packages not listed.
+}
+
+# Load libraries in the list.
+lapply(packages, library, character.only = TRUE) #apply the function (library) to the list (packages)
+```
+### Set working directory to load and save files.
+*Better Practices:* 
+- Create a new repository in your GitHub account, add ReadMe & license, copy URL.
+- Create a new project in RStudio > Version Control > Clone a project from a git repo
+  - URL from GitHub account
+  - name the project directory
+  - select local subdirectory folder. add subfolders: data, script, output
+
+OR
+- Create a new project in RStudio > New Directory > New Project > Create a git repo, name the project directory, select local subdirectory folder. add subfolders: data, script, output. 
+
+*Point-and-click: Session > Set Working Directory > Choose Directory (e.g. Box Drive folder of where to upload and download files).*   
+*Or right-click the file while holding OPT/ALT to copy as path name for the code below.*
+```{r setwd}
+# Set the root directory (or top-level folder for this project) for all chunks when knitting:
+knitr::opts_knit$set(
+  root.dir = "~/Library/CloudStorage/Box-Box/Home Folder jjm92/Private/R Directory/Template") #update project folder
+
+# Create variables for file paths when reading in data and saving output files from subfolders:
+wd_data   <- "~/Library/CloudStorage/Box-Box/Home Folder jjm92/Private/R Directory/Template/1. Data"
+wd_output <- "~/Library/CloudStorage/Box-Box/Home Folder jjm92/Private/R Directory/Template/3. Output"
+
+# Optional: if there are no subfolders (e.g., Data, Script, Output), then the root directory is the same as the working directory.
+#setwd("~/Library/CloudStorage/Box-Box/Home Folder jjm92/Private/R Directory/Template") #update project folder
+```
+### Load the data.
+```{r Qualtrics, results='hide', warning=FALSE}
+# If just one Qualtrics file, remove the extra header rows.
+headers <- names( #Create an object (called headers) that extracts the values of column headers
+  read_csv(file.path(wd_data, "Pre-test_December+8,+2026_09.11.csv"), #read in the Qualtrics file
+           n_max = 0,                                      #skip all the rows of actual data
+           show_col_types = FALSE                          #don't show what type of data are in each column
+  )  
+) 
+
+# Create a data frame (called data_raw) that reads in a CSV file (ignoring the first 3 rows), and names the columns with the headers object.
+data_raw <- read_csv(file.path(wd_data, "Pre-test_December+8,+2026_09.11.csv"),
+  skip = 3,              #ignore the first 3 rows for Qualtrics files
+  col_names = headers,   #name the columns with the headers object
+  show_col_types = FALSE #don't show what type of data are in each column
+)
+```
+##### Merging
+```{r long, results='hide'}
+# If merging multiple data files, confirm all data share the same headers before binding:
+data_adelie <- read_csv(file.path(wd_data, "table_219.csv")) #read in the data set
+data_gentoo <- read_csv(file.path(wd_data, "table_220.csv")) #read in the data set
+
+names(data_adelie) #view headers (of each imported data set) to confirm that all data sets have the same headers.
+names(data_gentoo) #view headers (of each imported data set) to confirm that all data sets have the same headers.
+
+penguin_col <- names(data_adelie)
+
+data_adelie <- read_csv(file.path(wd_data, "table_219.csv"),
+  skip = 1,                #ignore the first row
+  col_names = penguin_col, #name the columns with the headers object
+  show_col_types = FALSE   #don't show what type of data are in each column
+)
+
+data_gentoo <- read_csv(file.path(wd_data, "table_220.csv"),
+  skip = 1,                #ignore the first row
+  col_names = penguin_col, #name the columns with the headers object
+  show_col_types = FALSE   #don't show what type of data are in each column
+)
+
+data_combined <- rbind(data_adelie,data_gentoo) #stack rows with the same headers
+```
+##### Merging with a time point variable (called period)
+```{r longitudinal, results='hide'}
+# If there are multiple pre-test and multiple post-test files, sort files and add the variable before binding:
+files <- list.files(   #create an object (called files) that produces a vector or list of the data sets
+  wd_data,             #object created earlier with the file path/folder storing the data
+  pattern = "\\.csv$", #files names of this type
+  full.names = TRUE    #prepends directory path to file name to create relative file paths?
+)
+
+name_1 <- "219"   #value that distinguishes the first set of file names
+name_2 <- "220"   #value that distinguishes the second set of file names
+
+group_1 <- files[grepl(name_1, basename(files), fixed = TRUE)] #create an object (called group_1). within the list of files, search for matches to argument (e.g., 1st file name) within each element (files), as-is
+group_2 <- files[grepl(name_2, basename(files), fixed = TRUE)] #create an object (called penguin_grp2). within the list of files, search for matches to argument (e.g., 2nd file name) within each element (files), as-is
+
+read_groups <- function(files, period){ #create a function (called read_groups)...
+  bind_rows(lapply(files, read_csv)) |> #that stack the rows (with the same column names), applying this (read_csv) function over the list (called files)
+    mutate(period = period, .before = 1)  #and creates a column (called period) before the first column/variable
+} 
+
+data_long <- bind_rows(         #create a data frame (called data_raw) that stacks the rows
+  read_groups(group_1, "Pre"),  #and executes the (read_groups) function to the (group_1) files and updates the (period) variable to "Pre"
+  read_groups(group_2, "Post")  #and executes the (read_groups) function to the (group_2) files and updates the (period) variable to "Post"
+)
+```
+# Inspect the data structures
+- column names
+- data types
+- summary statistics
+
+- **view**: opens in a new tab
+- **print**: shows in console
+  - **summary**: prints min, max, quartiles for continuous; counts for categorical
+  - **table**: prints counts
+  - **table (var1, var2)**: prints crosstab
+```{r summary, results='hide'}
+# Show the column headers.
+names(data_raw)
+
+# Show the min, max, quartiles, mean (length = observations) for each of the columns/variables in the data set.
+summary(data_raw) 
+
+# Show the min, max, quartiles, mean for one (continuous) variable in the data set.
+summary(data_raw$`Duration (in seconds)`) 
+
+# Standardize relevant dates to the correct data type (i.e., not character or string):
+data_raw  <- data_raw |>
+  mutate(
+    CollectionDate = lubridate::mdy_hm(StartDate) #create a new variable (called CollectionDate) to standardize dates as a date and not chr type. Use the format that matches the original data (e.g., ymd if the original data is yyyy-mm-dd).
+  )
+```
+
+# Clean the data: Exclusions
+*Funnel the data, removing invalid responses from previews -> screened out ineligibles -> partials -> duplicates -> speeders -> attention. (This section doesn’t look at nonsensical text entry, logically contradictory or numerically impossible answers for exclusion.) 5-15% removal is typical.*
+
+1. Cut responses recorded from **previewing** or testing the survey since they are not real responses.
+2. Even if respondents are complete, unique, median time, etc., you can’t keep their responses if they’re **not eligible** (or did not consent).
+3. Those who are screened out (and never saw the rest of the survey) are still recorded as Progress:100 and Finished:1. So remove those screeners first. Then remove actual **partial** responses to remove responses with naturally lower duration.
+4. Keep the first complete **duplicate** submission. Drop those with low Recaptcha scores (i.e., **bots**).
+5. Without (shorter duration) ineligibles & partials, this set should now have the actual time that “good” respondents took to take the survey. **Too fast** is generally less than a third or half the time it takes to finish the survey or faster than 2 seconds per item. Long duration doesn’t necessarily mean poor quality (e.g., interrupted session). If you don’t think you have an accurate guess of reasonable duration, keep 95% (i.e., cut the top and bottom 2.5 percentiles).
+6. Flag (but don’t remove) those who fail the **attention check** to see if they correlate with other data issues. You risk undoing randomization (if those who don’t pass the attention check tend to be in only one condition?)
+7. Cut **metadata** columns you won’t use for analysis.
+
+*Optional:*
+
+- Remove respondents with low variance across items to identify **straightlining** (the same response option) down a survey.
+- Run a **sensitivity analysis**, to see if analyzing your data with the low-quality responses is the same as analysis without low-quality responses.
+
+*Source: Lensym Team. (2026, January 27). Survey Data Quality Checklist: 12 Checks Before Analysis. Lensym. <https://lensym.com/blog/survey-data-quality-checklist>*
+
+### Audit what to exclude.
+*Generate variables to check/flag/evaluate each row & report the first fail.*
+```{r audit, results='hide'}
+# Create a data frame (called audit) that preserves each row (imported from data_raw) and creates new columns/variables for each level of exclusion.
+audit <- data_raw |>
+  mutate( #create the following binary (T/F) variables, based on the following conditions
+    id = row_number(), #with a new ID that is the row number
+    duration_sec = as.numeric(`Duration (in seconds)`), #that treats the old variable (Duration) as a number
+    
+    audit_preview = 
+      is.na(Status) | !(as.numeric(Status) %in% c(0,4,16)) | #rows where response type (Status) is missing or is not any of these values (0: normal, 4: imported, 16: offline app) 
+      is.na(CollectionDate) | CollectionDate < as.Date("2026-12-07"), #or if CollectionDate is missing or is less than (i.e., before) this collection date when treated as a date variable
+    
+    audit_nonconsent = 
+      is.na(consent) | consent != 1, #rows where consent is missing or is not (1: yes)
+    audit_screened = 
+      is.na(screen_employment) | screen_employment != 1, #rows where employment is missing or is not (1: full-time)
+    audit_ineligible = audit_nonconsent | audit_screened, #ineligible if the row failed either the consent check or screener
+    
+    audit_partial =
+      !is.na(`Last Seen Question IDs`), #rows where LastSeen is filled in/not missing (LastSeen should be blank if all Qs are answered.)
+    
+    audit_duplicate = 
+      Q_DuplicateRespondent %in% TRUE, #rows where Qualtrics flagged this row as a duplicate; else NA. (Note: Qualtrics records unique ResponseIDs, even if it suspects a duplicate response, based on device and browser metadata. Go to Survey Options/Security/Duplicate Detection & Bot Detection to turn on.)
+    audit_bot = 
+      is.na(Q_RecaptchaScore) | Q_RecaptchaScore < 0.5 #rows where Recaptcha is missing or less than 0.5 (i.e., likely a bot)
+  )
+
+# Create a vector (called audit_passed), showing rows (from the audit data frame) where none of these flags are true (i.e., passed all the checks).
+audit_passed <- with(
+  audit,
+  !audit_preview &
+    !audit_ineligible &
+    !audit_partial &
+    !audit_duplicate &
+    !audit_bot
+)
+
+# Apply the duration-percentile rule to valid responses (that passed the above exclusions).
+duration_pool <- audit$duration_sec[ #select rows of the duration variable in the audit data frame if...
+  audit_passed & !is.na(audit$duration_sec)   #passed all the checks and duration is not missing
+]
+
+# Calculate the lower & upper 2.5 percentile cutoffs.
+duration_cutoffs <- if (length(duration_pool) > 0) { #if duration is greater than zero
+  quantile(duration_pool, c(0.025, 0.975), na.rm = TRUE) #keep if between fastest 2.5 and slowest 2.5 percentiles in this dataset, removing missing
+} else { #create missing cutoffs if there are no usable durations greater than zero
+  c(`2.5%` = NA_real_, `97.5%` = NA_real_)
+}
+
+# Add variables to the audit data frame that flags missing or outlier values.
+audit <- audit |>
+  mutate(
+    audit_dur_na = is.na(duration_sec), #create this binary variable that is true for rows where duration is missing
+    audit_dur_outlier = #create this variable...
+      !is.na(duration_sec) & #if duration is not missing and
+      !is.na(duration_cutoffs[1]) & #if the lower cutoff is available and
+      (duration_sec < duration_cutoffs[1] | duration_sec > duration_cutoffs[2]) #if duration is outside the percentile cutoffs
+  )
+
+# Create objects for the for-loop.
+audit_levels <- c( #store the sequence of variables (or checks) for the audit_report
+  "audit_preview",
+  "audit_ineligible",
+  "audit_partial",
+  "audit_duplicate",
+  "audit_bot",
+  "audit_dur_na",
+  "audit_dur_outlier"
+)
+
+audit_labels <- c( #store the matching names for the response options/headers for the audit_report
+  "Previews",
+  "Screened Out",
+  "Partials",
+  "Duplicates",
+  "Low reCAPTCHA Scores",
+  "Missing duration",
+  "Duration Outliers"
+)
+
+# Create a variable (called first_exclusion) that tracks which audit check failed first, then loops for each row.
+audit$first_exclusion <- "Retained"   #create a categorical variable (called first_exclusion) where all rows/values start at "Retained"
+audit_input <- rep(TRUE, nrow(audit)) #create a vector (called audit_input) that tracks which rows still need to be checked (e.g., replicate rows that are true out of number of rows in audit object?)
+for(i in seq_along(audit_levels)){    #repeat code in curly braces for each row, following the sequence of checks in audit_levels
+  failed <- audit[[audit_levels[i]]]  #select the current column/check's T/F value by its column name
+  failed[is.na(failed)] <- TRUE       #treat missing values as a failure so missing values don't pass the check
+  
+  first_fail <- audit_input & failed                   #create an object (called first_fail) that holds rows that are still being checked (audit_input) and failed this check (failed)
+  audit$first_exclusion[first_fail] <- audit_labels[i] #replace the value of the variable (first_exclusion) with the name of the first_fail(ed check from audit_labels)
+  
+  audit_input <- audit_input & !failed #keep rows that haven't failed this check (failed) and still need to be checked (audit_input) to repeat with the next loop of checks
+}
+
+# Create a data frame (called audit_row) that keeps the following columns:
+audit_row <- audit |>
+  select(
+    id,                   #the row key you created
+    ResponseId,           #the original response ID number
+    all_of(audit_levels), #all of the columns/variables in the audit_levels list
+    first_exclusion,      #which audit check failed first (or Retained)
+    duration_sec          #duration of each response
+  )
+
+# Create a vector/empty list (called audit_report)
+audit_report <- vector("list", length(audit_levels)) #create a list that has as many rows as audit_levels
+audit_input <- rep(TRUE, nrow(audit)) #reset the tracking vector (audit_input)
+for(i in seq_along(audit_levels)){    #repeat code in curly braces for each row, following the sequence of checks in audit_levels
+  failed <- audit[[audit_levels[i]]]  #select the current column/check's T/F value by its column name
+  failed[is.na(failed)] <- TRUE       #treat missing values as a failure so missing values don't pass the check     
+  
+  rows_started <- sum(audit_input) #count the rows that reached this check and store it in rows_started
+  rows_excluded <- sum(audit_input & failed) #count the rows that failed this check and store it in rows_excluded
+  rows_retained <- rows_started - rows_excluded #subtract failed rows from rows that reached this check and store it as rows_retained
+  
+audit_report[[i]] <- tibble( #create a data-frame-like table with the following rows (level) and columns + values
+  level = audit_labels[i],  #each check in audit_labels is a row
+  Starting = rows_started,  #name this variable with the header, Starting
+  Excluded = rows_excluded, #name this variable with the header, Excluded
+  Retained = rows_retained, #name this variable with the header, Retained
+  pct_Excluded_out_of_Starting = #create this variable that computes the proportion of excluded rows (if non-zero denominator)
+    if (rows_started > 0) 100 * rows_excluded / rows_started else NA_real_,
+  pct_Retained_out_of_Starting = #create this variable that computes the proportion of retained rows (if non-zero denominator)
+    if (rows_started > 0) 100 * rows_retained / rows_started else NA_real_
+)
+audit_input <- audit_input & !failed #keep rows that haven't failed this check (failed) and still need to be checked (audit_input) to repeat with the next loop of checks
+}
+
+audit_report <- bind_rows(audit_report) #join all the tibbles into one data frame (called audit report)
+audit_report #show the data frame in the console
+```
+### Alternative waterfall table
+*Generate a sequential waterfall that evaluates each row in order and counts the first time it fails a check; doesn't double count if a row fails multiple checks (e.g., preview and didn't consent).*
+```{r waterfall, results='hide'}
+# Create a data frame (called wf4_checks) with binary (T/F) variables/columns for each level of exclusion.
+wf4_checks <- data_raw |> 
+  mutate( #and create the following 4 binary variables in the new data frame  
+    preview = !(Status %in% 0) | !(CollectionDate >= as.Date("2026-12-07")), #TRUE if response type is not normal or didn't start on or after collection date
+    screenout = !preview & !(screen_employment %in% 1) & is.na(consent) | !(consent %in% 1), #TRUE if not a preview, employment is NOT F/T, and did not obtain consent
+    partial = !preview & !screenout & !is.na(`Last Seen Question IDs`), #TRUE if not a preview, not screened out, and saw but did not answer a question (LastSeen should be blank if all Qs are answered)
+    bot = !preview & !screenout & !partial & (Q_DuplicateRespondent %in% TRUE) | (Q_RecaptchaScore < 0.5) #TRUE if not a preview, not screened out, not partial, and Qualtrics flagged it as a duplicate or recaptcha score below 0.5 that is likely a bot
+  )
+
+# Create variables for the percentiles.
+#time_500 <- median(data_raw$`Duration (in seconds)`, na.rm = TRUE) #create a variable (called time_500) that is the median of Duration in this dataset, removing missing
+time_025 <- quantile(wf4_checks$`Duration (in seconds)`, 0.025, na.rm = TRUE) #create a variable (called time_025) that is the fastest 2.5% in this dataset, removing missing
+time_975 <- quantile(wf4_checks$`Duration (in seconds)`, 0.975, na.rm = TRUE) #create a variable (calledtime_975) that is the slowest 2.5% in this dataset, removing missing
+
+# Create a data frame (called wf6_flags) with a categorical variable for each of the above binary variables.
+wf6_flags <- wf4_checks |> #create a data frame (called wf6_flags)...
+  mutate( #and create a categorical variable (called first_flag) that enters the following response options if the following variables are TRUE
+    first_flag = case_when(
+      preview ~ "Preview/Test",
+      screenout ~ "Ineligible",
+      partial ~ "Incomplete",
+      bot ~ "Duplicate/Bot",
+      `Duration (in seconds)`< time_025 ~ "Fastest 2.5%",
+      `Duration (in seconds)`> time_975 ~ "Slowest 2.5%",
+      TRUE ~ "Valid Response"
+    )
+  )
+
+# Create an object (called table_waterfall) that holds the counts of the flags you generated (i.e., first-failure/exclusion reason from a fixed ordered list.
+table_waterfall <- wf6_flags |> 
+  count(first_flag, name = "Count")|> #counts instances of the flags you created
+  mutate( #creates additional columns that compute...
+    Percentage = round((Count/nrow(data_raw))*100,1), #the percentage of each category, out of the raw dataset, to one decimal place
+    Remaining = nrow(data_raw) - cumsum(Count) #the running total of responses that add up to your starting total
+  ) |>
+  arrange(Percentage) #sort by smallest to largest counts. the waterfall sequence was already sorted into Flag variable.
+
+print(table_waterfall) #show the table in the console. aim for 85%+ valid responses.
+```
+### Retain/keep valid rows at each layer, confirming counts with obs.
+
+#### 1. Not-real preview responses
+*Note: Qualtrics collects responses when you preview the survey or (use tools to) generate test responses before you publish the survey. Or maybe you don't want to keep real responses collected prior to IRB approval. Remove these rows first since they are not admissible.*
+```{r previews, results='hide'}
+# Create a data frame (called data1_collected) and keep rows with a certain value for the Status (or response type) variable: 0 = normal response, 1 = preview, 2 = test response, 4 = imported response, 16 = offline app, 256 = synthetic panel) and after a certain date. Make sure that variable is a date data type. (See: Load the data.)
+data1_collected <- data_raw |>
+  filter(
+    Status %in% c("0", "4", "16"),           #keep rows with any of these values for this column 
+    CollectionDate >= as.Date("2026-12-07"), #keep rows if started on or after collection date
+  )            
+```
+#### 2. Ineligibility screeners
+```{r screeners, results='hide'}
+# Create a data frame (called data2_eligible) and keep rows with a certain value for the screener variables (i.e., certain age, full-time employment, and owns retirement account).
+data2_eligible <- data1_collected |>
+  filter(
+    !is.na(consent),        #keep rows if consent is not missing (because this Q wasn't required to move forward)
+    consent == 1,           #keep rows if (1: consented) 
+    screen_employment == 1, #keep rows with this specific value for the inclusion criterion
+  )
+
+# Optional: Create an object (called table_eligible) that groups and counts observations by of eligible participants by screener variables.
+#table_eligible <- data2_eligible |>
+#  count(age, employment, retirement_account)
+
+# Optional: Calculate the proportion of ineligible participants (or dropped rows), out of the raw data. (See Console for results; tends to be higher if the target population is more niche.)
+#1-nrow(data_eligible)/nrow(data_raw) 
+```
+#### 3. Partial survey completion (or attrition)
+*Note: Qualtrics marks responses as 100% Progress or Finished:1 if a respondent hits the submit button for any end point in the survey--including respondents who don't consent or ineligible respondents screened out before seeing any of the actual survey, which is why they're removed first.*
+
+*Source: <https://www.qualtrics.com/support/survey-platform/data-and-analysis-module/data/download-data/understanding-your-dataset>*
+```{r partials, results='hide'}
+# Create a data frame (called data3_completed) and keep rows with a certain value for completion variable(s). 
+data3_completed <- data2_eligible |>
+  filter(
+    is.na(`Last Seen Question IDs`), #AKA drop-off point; should be empty if respondent completed the survey and saw no more questions, so keep row if missing. 
+  )
+```
+#### 4. Fraud detection (e.g., bots + duplicates based on IDs, IP addresses, or geolocations)  
+*(placed next-to-last because, hopefully, other duplicates may have naturally been weeded out?)*
+
+*Source: <https://www.qualtrics.com/support/survey-platform/survey-module/survey-checker/fraud-detection/#DuplicateDetection>*
+```{r bots, results='hide'}
+# Create a data frame (called data4_unique) and keep rows with a unique identifier (or drop all duplicated observations):
+data4_unique <- data3_completed |>
+  filter(
+    is.na(Q_DuplicateRespondent), #keep row if missing (NA = not a duplicate, TRUE = is a duplicate)
+    Q_RecaptchaScore >= 0.5       #keep if recaptcha score is 0.5 or higher (i.e., likely human)
+  )
+
+# Optional: Create an object (called table_duplicates) that groups and counts observations with duplicate ResponseIDs (hopefully 0 obs).
+table_duplicates <- data_raw|> 
+  count(ResponseId) |>
+  filter(n > 1) #keep rows where ResponseID appears more than once; AKA duplicates
+
+print(table_duplicates) #show in console
+```
+#### 5. Outliers
+  - duration or time to completion  
+```{r speeders, results='hide'}
+# Create a data frame (called data5_duration) and keep rows within the 5th & 95th percentile (or drop outliers in the top and bottom 5th percentile) of completion time:
+data5_duration <- data4_unique |>
+  mutate(duration_sec = as.numeric(`Duration (in seconds)`)) |> #create a helper variable that converts the duration variable to a numeric variable
+  filter(!is.na(duration_sec)) |> #where the numeric duration value is not missing
+  filter(dplyr::between(duration_sec,
+                        quantile(duration_sec, 0.025, na.rm = TRUE),
+                        quantile(duration_sec, 0.975, na.rm = TRUE)
+                        ) #keep values between the 2.5 to 97.5 percentiles of completion times
+         ) |>
+  select(-duration_sec, -`Duration (in seconds)`) #remove the extra duration columns/variables 
+```
+
+#### 6. Attention checks (prior to randomization)
+*Recommended:* 
+
+- 1-2 clear attention checks in short surveys with 1-20 questions  
+- 2-3 checks in medium surveys with 21-50 questions  
+- 3-5 checks in long surveys with 51+ questions  
+*strategically placed in the*  
+- first 5-10 questions as an early warning  
+- 40-60% in to catch fatigue  
+- end-of survey to catch lost focus
+
+*Source: <https://www.geopoll.com/blog/attention-questions-survey-guide>*  
+
+If removing:
+```{r attention, results='hide'}
+# Create a data frame (called data6_attention) and keep rows where the attention check is not missing and is a certain value (i.e., correct answer to the attention check prior to randomization):
+#data6_attention <- data5_duration |>
+#  filter(!is.na(Q3.23), Q3.23 == 3) #keep rows that are not missing and passed the attention check
+
+# Optional: Calculate the proportion of failed attention checks, out of the raw data. (See Console for results; 10-15% failure is common in online crowd sourced studies.) 
+#1-nrow(data6_attention)/nrow(data_raw) 
+```
+*We used one attention check prior to randomization (with score of manipulation checks as a control variable), and fewer checks means easier to fail. Normally, they're used to decrease noise or increase data quality thus increase statistical power to find a true effect.*
+
+*Sources:*
+<https://www.prolific.com/resources/minimising-noise-and-maximising-your-data-quality-the-case-of-satisficing>, <https://www.cloudresearch.com/resources/blog/attention-check-questions-in-surveys-examples>
+
+#### 7. Analytic columns/variables
+*View the dataset to see what columns you created/extras from Qualtrics are no longer needed for analysis.*
+```{r metadata, results='hide'}
+# Create a data frame (called data_analytic) and remove columns (see below) that are not needed for analysis:
+data_analytic <- data5_duration |>
+  select(-any_of(c( #remove any matching/existing columns in this list 
+    "StartDate",
+    "EndDate",
+    "Status",
+    "Progress",
+    "Finished",
+    "RecordedDate",   
+    "DistributionChannel",   
+    "UserLanguage",
+    "Q_RecaptchaScore",
+    "Q_DuplicateRespondent",
+    "Last Seen Flow Element ID",
+    "Last Seen Question IDs",
+    "aid"
+  )))
+```
+
+# Cleaning the data: Transformations
+- convert to proper data types
+- recode/reverse code
+- composite measures, indices
+- standardize, normalizing distributions
+
+### Manipulations/Treatments/Conditions
+### Outcomes
+### Covariates
+
+# Analysis: Univariate
+
+### Missingness
+- visualize
+- drop variables with 30%+ missingness?
+- drop observations with 20%+ missingness?  
+*Note: If we only compensate respondents who answer every question, this code is irrelevant, but some data collection might not be that stringent. Use this code chunk to set the threshold. <https://www.citruslabs.com/post/understanding-attrition-bias-in-clinical-studies>*
+
+- impute mean/median for missing values?
+- keep NA for skip patterns
+
+### Outliers
+- use percentiles to identify outliers (e.g., beyond 3 SD from the mean)
+  - Industry standards: Drop speeders whose length of interview (LOI) is quicker than 25%, 33%*, 40%, or 50% of the median. Speeders likely respond haphazardly and add noise to the data, but probably won't detectibly or consistently bias survey results, so retain > cut. <https://measuringu.com/speeder-research/>
+```{r duration, results='hide'}
+summary(data4_unique$`Duration (in seconds)`) #optional: check the min, max, median, and quartiles for duration in seconds
+
+threshold33 <- median(data4_unique$`Duration (in seconds)`, na.rm = TRUE)*0.334 #create an object (called threshold33) equal to one third of the median time to completion, if the time value is not missing
+data5_duration33 <- data4_unique |> #create a data frame (called data_duration33) and 
+  mutate(duration_sec = as.numeric(`Duration (in seconds)`)) |> #create a helper variable that converts the duration variable to a numeric variable
+  filter(!is.na(duration_sec)) |> #keep the numeric duration value if it's not missing
+  filter(duration_sec >= threshold33) |> #keep rows where duration is greater than 33% of the median
+  select(-duration_sec, -`Duration (in seconds)`) #remove the extra duration columns/variables 
+1-nrow(data5_duration33)/nrow(data4_unique) #optional: calculate the proportion of super speeders (or dropped rows) in the Console
+
+threshold50 <- median(data4_unique$`Duration (in seconds)`, na.rm = TRUE)*0.5 #create an object (called threshold50) equal to one half of the median time to completion, if the time value is not missing
+data5_duration50 <- data4_unique |> #create a data frame (called data_duration50) and
+  mutate(duration_sec = as.numeric(`Duration (in seconds)`)) |> #create a helper variable that converts the duration variable to a numeric variable and
+  filter(!is.na(duration_sec)) |> #keep the numeric duration value if it's not missing
+  filter(duration_sec >= threshold50) |> #keep rows where duration is greater than 50% of the median
+  select(-duration_sec, -`Duration (in seconds)`) #remove the extra duration columns/variables 
+1-nrow(data5_duration50)/nrow(data4_unique) #optional: calculate the proportion of speeders (or dropped rows) in the Console 
+
+# Alternative: Keep rows within the 5th & 95th percentile (or drop outliers in the top and bottom 5th percentile) of completion time.
+data5_duration05 <- data4_unique |> #create a data frame (called data_duration05)
+  mutate(duration_sec = as.numeric(`Duration (in seconds)`)) |> #create a helper variable that converts the duration variable to a numeric variable
+  filter(!is.na(duration_sec)) |> #keep the numeric duration value if it's not missing
+  filter(dplyr::between(duration_sec,
+                        quantile(duration_sec, 0.05, na.rm = TRUE),
+                        quantile(duration_sec, 0.95, na.rm = TRUE)
+                        ) #keep rows where duration values fall between the 5-95 percentiles of completion times
+         ) |>
+  select(-duration_sec, -`Duration (in seconds)`) #remove the extra duration columns/variables 
+1-nrow(data5_duration05)/nrow(data4_unique) # Optional: Calculate the proportion of speeders/slowpokes (or dropped rows) in the Console. If dropping the top 5% and the bottom 5%, the proportion dropped should be ~10%.)
+```
+
+### Descriptive Statistics
+- analytic sample size
+- distribution of demographic/covariates
+
+# Exploratory Data Analysis
+- <https://geanders.github.io/RProgrammingForResearch/exploring-data-1.html>
+
+- Confirm that the in/dependent variables of interest are actually related; scatterplots for **correlations**.
+- Identify stronger correlations (of factors) that can be combined into an average/indexed DV or IV.
+- Compare IV metric (representing the manipulation check) of each condition (average, standard deviation, t-statistic (degrees of freedom), p-value, Cohen's d). Significant difference in [intended IV unit between treatment and control conditions] means **manipulation** worked as intended; e.g., if manipulating financial constraint (Y/N) and asking "To what extent do you feel financially constrained?" (after decisions/outcomes are measured), average score for Y group should be higher than N group.
+- Compare DV between conditions (average, standard deviation) and if the difference is statistically significant (t-statistic (degrees of freedom), p-value, Cohen's d) or (chi-square(df, n) = value, p-value).
+
+*"Taken together, these results suggest that the predictor caused another change (e.g., mediator in a given mechanism), resulting in directional change in outcome."*
+
+*"The study demonstrates/provides support that perceived manipulation of predictor changes another (mediating) variable under certain (moderating) circumstances, resulting in directional change in outcome."*
+
+*Source:<https://psych.uw.edu/storage/writing_center/stats.pdf>*
+
+### Hypothesis testing & modeling 
+1. Is there a (substantive) group difference? (H0: control = conditions; no association between IV, DV)
+- averages, standard deviations from bivariate analyses
+2. Is the difference statistically significant?
+- chi-square to see if there are categorical group differences
+- f-tests, R-square to see if the ANOVA, regression model was statistically significant
+- t-tests to see if there are continuous group differences, statistically significant variables in the model
+3. What else predicts this relationship? (modeling covariates)
+- repeat 2. with (indirect effects of) mediating predictors, (mixed effects of) moderating subgroups, interactions, etc.
+
+# Plots
+- <https://bookdown.org/lyzhang10/lzhang_r_tips_book/preface.html>
+```{r plots}
+# Add font with the showtext library.
+font_add_google("Montserrat")
+showtext_auto()
+
+# Cross-tabulate counts by 2 (both continuous or categorical) variables:
+table(data_raw$marital_status, data_raw$num_children)
+
+# Plot the data frame.
+plot_name <- ggplot(table_zero_hotspot, 
+       aes(x = forcats::fct_reorder(Q3.6_why, percent), y = percent)) + #sorts bars by X-values
+  geom_col(width=.75, fill="#0e1f3b") + #geom_col summarized data vs geom_bar that counts rows/frequencies
+  coord_flip() +     #flips coordinates for readable (longer) labels
+  #theme_classic() + #no gridlines
+  theme_clean() +    #dotted y gridlines
+  #theme_minimal() + #gray gridlines, no axis lines
+  #theme_void() +    #just the title and bars
+  theme(
+    text = element_text(family = "Montserrat"),
+    panel.background = element_blank(),       #removes inner background
+    plot.background = element_blank(),        #removes outer background
+    panel.grid.major = element_blank(),       #removes major gridlines
+    panel.grid.minor = element_blank(),       #removes minor gridlines
+    panel.border = element_blank(),           #removes border
+    axis.ticks = element_blank(),             #removes ticks on both axes
+    axis.text.x.bottom = element_blank(),     #removes X-axis values
+    plot.title = element_text(lineheight = 1) #single-space title
+  ) +
+  geom_text(aes(label = paste0(n, " (", sprintf("%.1f", percent), "%)")), #add data labels: #concatenates count ({specific floating point with 1 decimal for variable percent}%)
+            #vjust = 0.5) + #vertical alignment: 0=bottom, 0.5=middle, 1=top
+            hjust = -0.1) + #horizontal alignment: <0=outside of bar, =1 flush against right edge, >1=inside of bar
+   labs(title = str_wrap("Q3.6: Participants were not motivated to click on any hotspots.", width = 50),
+       x=NULL,
+       y=NULL) +
+  scale_y_continuous(limits = c(0, max(table_zero_hotspot$percent) * 1.25)) #extends axis
+
+# Save the plot as an image file in the working directory.
+ggsave("Hot Spots - Homepage.png", #filename
+       plot = plot_name,
+       width = 3,
+       height= 2,
+       units = "in")
+
+# Forest plot for odds ratios.
+test_logr_logout <- glm(success_logout ~ StatusCondition + age + gender + income + education + readiness + attn_avg,
+  data   = data_homepage,
+  family = binomial(link = "logit")
+)
+
+table_orci_logout <- tidy(test_logr_logout, conf.int = TRUE, exponentiate = TRUE) |> #extract the confidence intervals and odds ratios
+  filter(term != "(Intercept)") |> #if the predictor is not the intercept
+  mutate(
+    term = recode(term, #recode category labels
+                  "StatusConditionOnTrack" = "On Track",
+                  "age45-54" = "Accumulators",
+                  "age55-64" = "Pre-Retirees",
+                  "genderWoman" = "Women",
+                  "genderNon-binary" = "Non-binary")
+  )
+ggplot(table_orci_logout,
+       aes(x = estimate, y = fct_reorder(term, estimate))) + #graphs predictor categories, sorted by coefficients
+  geom_errorbarh(aes(xmin = conf.low, xmax = conf.high),
+                 height = 0.15, color = "gray") +
+  geom_point(size = 3, color = "#0e1f3b") +
+  geom_vline(xintercept = 1, linetype = "dashed", color = "red") + #reference line at x-intercept
+  scale_x_log10() #log scale for odds ratios
+  
+```
+#Interpretation of trends, summary of findings, other notes
+
+# renv
+*an R package manager that creates isolated, portable environments for each project, using a private package library instead of the global library on a device*
+
+-    (once per computer) installed renv package
+-    (once per project) initiated renv to set up project library
+-    installed necessary packages to run script
+-    ran script
+- 5. record the project's package setup: (this will update renv.lock with necessary package versions)
+```{r snapshot}
+#renv::snapshot() #proceed in console to write lockfile
+
+# Commit the lockfile with the project's infrastructure files
+```
