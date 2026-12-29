@@ -65,8 +65,8 @@ The chunk **option(s)** (following the chunk name in the chunk header) will run 
 -    run script 
 -    record the project’s package setup: (this will update renv.lock with necessary package versions)
 ```{r libraries, message=FALSE, warning=FALSE}
-# install.packages("renv") #1. once per computer
-# renv::init() #2. once per project
+#install.packages("renv") #1. once per computer
+#renv::init() #2. once per project
 
 # If cloning project to another device:
 #renv::restore()
@@ -82,8 +82,8 @@ packages <- c("dplyr",     # |>, mutate(), select(), all_of(), bind_rows(), row_
               "lubridate",
               "readr",     #read_csv
               "showtext",
-              "stargazer", 
-              "tidyverse")
+              "stargazer" 
+)
 
 # Install packages that are not already installed.
 installed_packages <- packages %in% rownames(installed.packages()) #create a list (called installed_packages) of packages already in installed.packages
